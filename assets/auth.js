@@ -2,7 +2,7 @@
  * auth.js: đăng nhập, đăng xuất, khởi động phiên người dùng, làm mới trạng thái từ server.
  * Token lưu trong localStorage (mỗi thiết bị đăng nhập một lần, hạn 180 ngày kể từ lần dùng gần nhất).
  */
-import { call, isAuthError, LS, SyncQueue } from './api.js';
+import { call, isAuthError, LS, SyncQueue, GUEST_TOKEN, GUEST_USER, isGuest } from './api.js';
 import { App, applyState, loadCache, mergeServerStates, setServerClock, saveCache, render, go, toast, ROUTES, DEFAULT_SETTINGS, parseHash, views } from './state.js';
 
 const TOKEN_KEY = 'gre.token';
@@ -12,7 +12,8 @@ function setSyncStatus(s) {
   const el = document.getElementById('sync');
   if (!el) return;
   el.setAttribute('data-s', s);
-  const text = { saved: 'Đã lưu', pending: 'Đang lưu', saving: 'Đang lưu', error: 'Chưa lưu được, sẽ thử lại' }[s];
+  const text = isGuest(App.token) ? 'Xem thử, lưu trên trình duyệt này'
+    : { saved: 'Đã lưu', pending: 'Đang lưu', saving: 'Đang lưu', error: 'Chưa lưu được, sẽ thử lại' }[s];
   el.querySelector('.sync-text').textContent = text;
   el.title = text;
 }
@@ -56,6 +57,14 @@ export function sessionLost(err) {
   App.session = null;
   App.loginNotice = err && err.message ? err.message : '';
   go('login');
+}
+
+/** Vào xem thử không cần tài khoản: không gọi máy chủ, tiến độ chỉ lưu trên trình duyệt này. */
+export async function guestLogin() {
+  if (!(App.user && App.user.userId === GUEST_USER.userId)) resetData();
+  startUser(GUEST_USER, GUEST_TOKEN);
+  App.loginNotice = '';
+  await enterApp();
 }
 
 export async function login(username, password) {
@@ -159,6 +168,8 @@ export async function updateProfile(patch) {
 export async function boot() {
   const token = LS.get(TOKEN_KEY, null);
   const user = LS.get(USER_KEY, null);
+  const wantsDemo = new URLSearchParams(location.search).has('demo');
+  if (wantsDemo && (!token || isGuest(token))) { await guestLogin(); return; }
   if (!token || !user || !user.userId) { go('login'); return; }
   startUser(user, token);
   if (user.mustChangePassword) { go('setpw'); return; }

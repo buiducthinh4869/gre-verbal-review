@@ -1,6 +1,6 @@
 // Đăng nhập và Đặt mật khẩu mới (bắt buộc ở lần đăng nhập đầu hoặc sau khi được đặt lại).
-import { App, esc, views } from '../state.js';
-import { login, setNewPassword, logout } from '../auth.js';
+import { App, esc, views, actions } from '../state.js';
+import { login, setNewPassword, logout, guestLogin } from '../auth.js';
 
 const brand = '';
 
@@ -14,7 +14,9 @@ views.login = {
       '<div class="field"><label for="l-user">Tên đăng nhập</label><input class="input" id="l-user" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required value="' + esc((App.user && App.user.username) || '') + '"></div>' +
       '<div class="field"><label for="l-pass">Mật khẩu</label><input class="input" id="l-pass" name="password" type="password" autocomplete="current-password" required></div>' +
       '<p class="form-error" id="l-err" role="alert" hidden></p>' +
-      '<button class="btn primary big" type="submit" id="l-btn">Đăng nhập</button></form></div>';
+      '<button class="btn primary big" type="submit" id="l-btn">Đăng nhập</button></form>' +
+      '<div class="guest-entry"><p class="muted">Chưa có tài khoản? Bạn vẫn xem được toàn bộ nội dung. Tiến độ chỉ lưu trên trình duyệt này.</p>' +
+      '<button class="btn big" type="button" data-act="guest-login">Xem thử không cần tài khoản</button></div></div>';
   },
   after() { const u = document.getElementById(App.user && App.user.username ? 'l-pass' : 'l-user'); if (u) u.focus(); }
 };
@@ -76,5 +78,7 @@ document.addEventListener('submit', (e) => {
     });
   }
 });
+
+actions['guest-login'] = () => guestLogin();
 
 export { logout };

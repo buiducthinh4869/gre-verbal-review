@@ -6,6 +6,10 @@ Web ôn GRE: từ vựng và Verbal, Reading, Quant (thi 18/12/2026). Tên cũ: 
 - **API:** Google Apps Script (URL trong `config.js`, deployment ID trong `.deployment-id`)
 - **Dữ liệu người dùng:** Google Sheet "GRE Verbal - Tiến độ ôn tập" của tài khoản bui.thinh@depocen.org
 
+## Xem thử không cần tài khoản
+
+Trang đăng nhập có nút **Xem thử không cần tài khoản**; hoặc mở thẳng `https://buiducthinh4869.github.io/gre-verbal-review/?demo=1` (bỏ qua nếu thiết bị đã đăng nhập tài khoản thật). Chế độ này dùng token `guest` (`assets/api.js`, `guestCall`): không gọi Apps Script, tiến độ lưu trong `localStorage` (`gre.cache.guest`, `gre.guestMocks`). Các tính năng cần tài khoản (đổi mật khẩu, đề xuất sửa, quản lý) báo lỗi nhẹ.
+
 ## Kiến trúc
 
 | Phần | Ở đâu | Vai trò |

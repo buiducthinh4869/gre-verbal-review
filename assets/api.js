@@ -15,7 +15,44 @@ export class ApiError extends Error {
 const AUTH_CODES = ['unauthorized', 'inactive', 'must_change_password'];
 export const isAuthError = (e) => !!e && AUTH_CODES.includes(e.code);
 
+/* ---------------- Chế độ xem thử (không cần tài khoản) ----------------
+ * Token GUEST_TOKEN không bao giờ gửi lên máy chủ. Mọi thao tác chạy trên trình duyệt:
+ * tiến độ nằm trong bộ nhớ đệm gre.cache.guest (saveCache), bài thi thử trong gre.guestMocks.
+ */
+export const GUEST_TOKEN = 'guest';
+export const GUEST_USER = { userId: 'guest', username: 'khach', displayName: 'Khách xem thử', role: 'guest', mustChangePassword: false };
+export const isGuest = (token) => token === GUEST_TOKEN;
+const GUEST_MOCKS = 'gre.guestMocks';
+const pad2 = (n) => String(n).padStart(2, '0');
+/** Giống định dạng thời gian máy chủ trả về (dd/mm/yyyy hh:mm:ss, giờ Việt Nam). */
+const vnStamp = (ms) => { const d = new Date(ms + 7 * 3600e3); return pad2(d.getUTCDate()) + '/' + pad2(d.getUTCMonth() + 1) + '/' + d.getUTCFullYear() + ' ' + pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()) + ':' + pad2(d.getUTCSeconds()); };
+
+function guestCall(action, payload) {
+  const nowMs = Date.now();
+  switch (action) {
+    case 'getState': {
+      const c = LS.get('gre.cache.' + GUEST_USER.userId, null) || {};
+      return { nowMs, user: GUEST_USER, progress: c.progress || {}, customWords: c.customWords || [], settings: c.settings || {},
+        daily: c.daily || {}, exLast: c.exLast || {}, exRes: c.exRes || {}, content: { overrides: [], corrected: [], pending: 0 } };
+    }
+    case 'saveEvents': case 'saveSettings': case 'addCustomWord': case 'updateCustomWord': case 'deleteCustomWord':
+      return { nowMs, states: {} };
+    case 'saveMock': {
+      const list = LS.get(GUEST_MOCKS, []);
+      const ms = Number(payload.startedAt) || nowMs;
+      list.unshift(Object.assign({}, payload, { startedMs: ms, startedAt: vnStamp(ms), finishedAt: vnStamp(Number(payload.finishedAt) || nowMs) }));
+      LS.set(GUEST_MOCKS, list.slice(0, 20));
+      return { ok: true };
+    }
+    case 'getMocks': return { mocks: LS.get(GUEST_MOCKS, []).slice(0, (payload && payload.limit) || 20) };
+    case 'listMySuggestions': return { suggestions: [] };
+    case 'logout': return {};
+    default: throw new ApiError('guest', 'Bạn đang xem thử: tính năng này cần tài khoản.');
+  }
+}
+
 export async function call(action, payload, token, opts = {}) {
+  if (isGuest(token)) return guestCall(action, payload || {});
   const body = JSON.stringify({ action, token: token || undefined, payload: payload || {} });
   let res;
   try {
@@ -37,6 +74,7 @@ export async function call(action, payload, token, opts = {}) {
 
 /** Gửi khi trang đóng: sendBeacon nếu được, không thì fetch keepalive. Không đọc được kết quả. */
 function beacon(action, payload, token) {
+  if (isGuest(token)) return true;
   const body = JSON.stringify({ action, token, payload });
   try {
     if (navigator.sendBeacon && navigator.sendBeacon(API_URL, new Blob([body], { type: 'text/plain;charset=utf-8' }))) return true;

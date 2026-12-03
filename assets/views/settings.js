@@ -13,7 +13,7 @@ export function openMenu() {
     '<button role="menuitem" data-act="menu-go" data-id="mysugg">Đề xuất của tôi</button>' +
     (u.role === 'admin' ? '<button role="menuitem" data-act="menu-go" data-id="admin">Quản lý' +
       (App.content.pending ? ' <span class="badge-inline" aria-label="' + App.content.pending + ' đề xuất chờ duyệt">' + App.content.pending + '</span>' : '') + '</button>' : '') +
-    '<button role="menuitem" data-act="logout">Đăng xuất</button>';
+    '<button role="menuitem" data-act="logout">' + (u.role === 'guest' ? 'Thoát xem thử' : 'Đăng xuất') + '</button>';
   m.hidden = false;
   document.getElementById('meBtn').setAttribute('aria-expanded', 'true');
   const first = m.querySelector('button');

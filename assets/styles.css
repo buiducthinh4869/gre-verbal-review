@@ -1212,3 +1212,7 @@ h1, h2, h3, .hero-title, .page-head h1, .word-big, .meaning-big, .group-head h3,
 .topbar-right { margin-left: auto; padding-left: 16px; gap: 10px; }
 .rcp-actions, .form-grid { row-gap: 12px; }
 
+
+/* Xem thử không cần tài khoản */
+.guest-entry { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--rule); display: grid; gap: 10px; }
+.guest-entry .btn { width: 100%; }
