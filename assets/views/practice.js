@@ -4,6 +4,7 @@ import { App, S, TL, esc, views, actions, render, toast, setSetting, switchHtml,
 import { KINDS, KIND_SHORT, DIFFICULTY, SKILLS, filterExercises, bankTable } from '../bank.js';
 import { startSession } from './session.js';
 import { practiceShell, calloutList } from './ui.js';
+import { m2wHardOn, setM2wHard, hardToggleHtml } from './common.js';
 
 const visibleClusters = () => App.idx.clusters.filter((c) => !c.custom || App.customWords.length);
 /** Cụm đang chọn (mảng rỗng = tất cả các cụm). */
@@ -124,9 +125,14 @@ views.practice = {
       (P.today ? ' có từ của danh sách là đáp án' : '') + '.</p>';
     h += '<div class="field"><span class="label">Dạng bài</span><div class="modes" role="radiogroup">' +
       modeOpt('w2m', 'Từ → Nghĩa', 'Tự nhớ nghĩa rồi tự chấm', avail.w2m + ' từ') +
-      modeOpt('m2w', 'Nghĩa → Từ', 'Trắc nghiệm 4 phương án, bẫy sắc thái và mức độ', avail.m2w + ' từ') +
+      modeOpt('m2w', 'Nghĩa → Từ', m2wHardOn() ? 'Khó: 6 phương án, nhiều từ gần nghĩa khác sắc thái' : 'Trắc nghiệm 4 phương án, bẫy sắc thái và mức độ', avail.m2w + ' từ') +
       modeOpt('gre', 'GRE chuẩn', P.today ? 'Câu có từ của danh sách là đáp án' : 'Text Completion và Sentence Equivalence có từ trong phạm vi', greScope + ' câu') +
       modeOpt('scale', 'Xếp thang mức độ', 'Sắp từ nhẹ đến mạnh', avail.scale + ' thang') + '</div></div>';
+    if (P.mode === 'm2w') {
+      h += '<div class="field"><span class="label">Độ khó Nghĩa → Từ</span>' + hardToggleHtml('p-hard', m2wHardOn()) +
+        '<div class="help">Khó: 3–4 phương án cùng trường nghĩa, khác nhau về sắc thái, đối tượng hoặc mức độ. Dòng "Cần tìm" nêu đúng điểm khác biệt, ' +
+        'nên chỉ một từ khớp; sau khi chọn có lý do loại từng phương án. Lựa chọn này cũng áp dụng cho Câu hỏi nhanh ở trang Hôm nay.</div></div>';
+    }
     if (P.mode === 'gre') {
       h += greFilters(P);
       h += '<p class="scope-line match-line" role="status"><b>' + greN + ' câu</b> ' + (P.today ? 'tìm được' : 'thỏa điều kiện') + (greN < greScope ? ' (trên ' + greScope + ' câu trong phạm vi)' : '') + '.';
@@ -164,7 +170,7 @@ function startPractice() {
   else if (P.mode === 'scale') cards = S.shuffle(scopeScales()).map((g) => ({ type: 'scale', groupId: g.id }));
   else cards = S.shuffle(scopeWords()).slice(0, n).map((w) => ({ type: P.mode, wordId: w.id }));
   if (!cards.length) { toast('Phạm vi này chưa có bài.'); return; }
-  startSession('practice', cards, { from: 'practice', title: P.today ? 'Danh sách hôm nay · ' + TODAY_LABEL[P.today] : 'Luyện tập' });
+  startSession('practice', cards, { from: 'practice', title: P.today ? 'Danh sách hôm nay · ' + TODAY_LABEL[P.today] : 'Luyện tập', m2wHard: m2wHardOn() });
 }
 
 /** Bật / tắt một giá trị trong bộ lọc nhiều lựa chọn ('all' = bỏ lọc). */
@@ -197,6 +203,7 @@ Object.assign(actions, {
     renderKeep('[data-act="p-scope"][data-id="' + t.dataset.id + '"]');
   },
   'p-today': (t) => { App.practice.today = t.dataset.id; renderKeep('[data-act="p-today"][data-id="' + t.dataset.id + '"]'); },
+  'p-hard': (t) => { setM2wHard(t.dataset.id === '1'); renderKeep('[data-act="p-hard"][data-id="' + t.dataset.id + '"]'); },
   'start-practice': () => startPractice()
 });
 

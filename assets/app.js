@@ -44,6 +44,14 @@ async function loadFixedMocks() {
   } catch (e) { return []; }
 }
 
+/** Dữ liệu Nghĩa → Từ chế độ Khó (data/m2w-hard.json). Lỗi thì bỏ qua: thẻ Khó dùng phương án thường. */
+async function loadHard() {
+  try {
+    const r = await fetch('data/m2w-hard.json', { cache: 'no-cache' });
+    return r.ok ? await r.json() : null;
+  } catch (e) { return null; }
+}
+
 /** Đoạn văn Reading cho thi thử (data/reading/passages.json). Lỗi thì bỏ qua: thi thử chỉ còn TC và SE. */
 async function loadReading() {
   try {
@@ -122,8 +130,9 @@ window.addEventListener('online', () => { if (App.sync && App.sync.queue.length)
 /* ---------------- Khởi động ---------------- */
 (async function start() {
   try {
-    const [vocab, fixed, reading] = await Promise.all([loadVocab(), loadFixedMocks(), loadReading()]);
+    const [vocab, fixed, reading, hard] = await Promise.all([loadVocab(), loadFixedMocks(), loadReading(), loadHard()]);
     App.vocabData = vocab;
+    App.hard = hard;
     App.fixedMocks = fixed;
     App.reading = reading;
   } catch (err) {

@@ -8,7 +8,7 @@ import { startDaily, startSession, startWordsSession, cardsForDaily } from './se
 import { lastMockLine } from './mock.js';
 import { pickDistractors } from '../distractors.js';
 import { gradeExercise } from '../vocab.js';
-import { resultLine, contrastHtml } from './common.js';
+import { resultLine, contrastHtml, m2wHardOn, setM2wHard, ensureM2WOptions, hardCueHtml, hardContrastHtml } from './common.js';
 import { renderMarkup, maskForms } from '../render.js';
 import { tocLayout, bindToc } from './ui.js';
 import { dailyReadingCard } from './reading.js';
@@ -121,6 +121,12 @@ function quickBlock(L, read) {
   let h = '<section class="t-section" id="quick"><div class="t-head"><h2>Câu hỏi nhanh</h2>';
   if (Q && Q.qs.length) h += '<span class="t-sub">Câu ' + Math.min(Q.i + 1, Q.qs.length) + '/' + Q.qs.length + ' · đúng ' + Q.right + '</span>';
   h += '</div>';
+  if (Q && Q.qs.length && Q.i < Q.qs.length) {
+    const on = m2wHardOn();
+    h += '<div class="q-mode"><span class="muted small">Nghĩa → Từ:</span><div class="seg seg-sm" role="group" aria-label="Độ khó Nghĩa → Từ">' +
+      '<button class="chip" data-act="q-hard" data-id="0" aria-pressed="' + !on + '">Thường</button>' +
+      '<button class="chip" data-act="q-hard" data-id="1" aria-pressed="' + on + '">Khó</button></div></div>';
+  }
   if (!Q || !Q.qs.length) {
     return h + '<div class="quick empty-q"><p class="muted">Chưa có từ nào để hỏi. Đọc từ mới hoặc ôn vài từ trước, câu hỏi nhanh dùng các từ đã gặp.</p></div></section>';
   }
@@ -135,12 +141,16 @@ function quickBlock(L, read) {
 
 function quickM2W(c) {
   const w = word(c.wordId);
-  if (!c.options) c.options = S.shuffle([w.id].concat(pickDistractors(w, App.idx, 3)));
+  ensureM2WOptions(c, w, m2wHardOn(), S.shuffle, () => pickDistractors(w, App.idx, 3));
   // Mặc định chỉ hiện câu ví dụ; nghĩa là gợi ý, bấm mới hiện. Từ không có ví dụ thì hiện nghĩa luôn.
+  // Thẻ Khó: dòng "Cần tìm" luôn hiện thay cho nút gợi ý.
   const meaningHtml = '<div class="q-prompt">' + esc(w.meaning) + '</div>' +
     (w.nuance ? '<p class="q-nuance">' + maskForms(esc(w.nuance), w) + '</p>' : '');
-  let h = '<div class="q-kind">Nghĩa → Từ</div>';
-  if (!w.example) h += meaningHtml;
+  let h = '<div class="q-kind">Nghĩa → Từ' + (c.hard ? ' · Khó' : '') + '</div>';
+  if (c.hard) {
+    if (w.example) h += '<div class="q-example example m2w-lead">' + maskForms(renderMarkup(w.example, true), w) + '</div>';
+    h += hardCueHtml(w);
+  } else if (!w.example) h += meaningHtml;
   else {
     h += '<div class="q-example example m2w-lead">' + maskForms(renderMarkup(w.example, true), w) + '</div>';
     h += (c.meaningShown || c.picked) ? '<div class="m2w-hint">' + meaningHtml + '</div>'
@@ -155,7 +165,7 @@ function quickM2W(c) {
   if (c.picked) {
     const ok = c.picked === w.id;
     h += resultLine(ok, ok ? 'Chính xác' : 'Đáp án: ' + esc(w.word));
-    h += contrastHtml(c.options, w.id, c.picked);
+    h += c.hard ? hardContrastHtml(c, w) : contrastHtml(c.options, w.id, c.picked);
     h += nextBtn();
   }
   return h;
@@ -260,11 +270,26 @@ export function practiceToday(card, mode) {
   go('practice');
 }
 
-/** Vẽ lại mà giữ khối câu hỏi nhanh trong tầm nhìn. */
-function rerenderQuick() {
+/** Cột phải (câu hỏi nhanh + từ hay quên) có thanh cuộn riêng khi màn hình đủ rộng. */
+const sideEl = () => document.querySelector('.t-side');
+const sideScrolls = (el) => el && getComputedStyle(el).overflowY === 'auto';
+
+/**
+ * Vẽ lại mà giữ khối câu hỏi nhanh trong tầm nhìn.
+ * toTop = true (sang câu mới): cuộn cột phải về đầu khối câu hỏi.
+ */
+function rerenderQuick(toTop) {
   const el = document.getElementById('quick');
   const top = el ? el.getBoundingClientRect().top : null;
+  const side = sideEl();
+  const sideTop = side ? side.scrollTop : 0;
   render();
+  const side2 = sideEl();
+  if (sideScrolls(side2)) {
+    // cột phải cuộn riêng: giữ nguyên vị trí cuộn của trang, chỉ chỉnh cột phải
+    side2.scrollTop = toTop ? 0 : sideTop;
+    return;
+  }
   const el2 = document.getElementById('quick');
   if (el2 && top != null) window.scrollBy(0, el2.getBoundingClientRect().top - top);
 }
@@ -321,6 +346,13 @@ Object.assign(actions, {
     App.quick.answered++; if (g.correct) App.quick.right++;
     rerenderQuick();
   },
-  'q-next': () => { if (App.quick) App.quick.i++; rerenderQuick(); },
+  'q-next': () => { if (App.quick) App.quick.i++; rerenderQuick(true); },
+  'q-hard': (t) => {
+    setM2wHard(t.dataset.id === '1');
+    // câu Nghĩa → Từ đang hiện mà chưa chọn: dựng lại phương án theo độ khó mới
+    const c = qcur();
+    if (c && c.type === 'm2w' && !c.picked) { c.options = null; c.hard = false; c.meaningShown = false; }
+    rerenderQuick();
+  },
   'q-new': () => { App.quick = null; render(); const el = document.getElementById('quick'); if (el) el.scrollIntoView({ block: 'start' }); }
 });

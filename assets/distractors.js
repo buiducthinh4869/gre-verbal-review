@@ -117,3 +117,80 @@ export function pickDistractors(word, idx, n = 3, rng = Math.random) {
   // tooClose không bao giờ được nới: thiếu thì trả ít phương án hơn
   return out;
 }
+
+/* ---------------- Nghĩa → Từ chế độ Khó (data/m2w-hard.json) ---------------- */
+
+/** Số phương án gần nghĩa tối đa và tổng số phương án của thẻ Khó. */
+export const HARD_NEAR_MAX = 4;
+export const HARD_OPTIONS = 6;
+
+/** Mục Khó của một từ ({cue, near: [{id, why}]}), chỉ giữ phương án gần nghĩa còn tồn tại; null nếu không dùng được. */
+export function hardEntry(word, idx, hard) {
+  const e = hard && hard.words && word ? hard.words[word.id] : null;
+  if (!e || !e.cue) return null;
+  const near = (e.near || []).filter((x) => x && x.id !== word.id && idx.byId[x.id] && x.why);
+  return near.length >= 2 ? { cue: e.cue, near } : null;
+}
+
+/**
+ * Phương án cho thẻ Khó: đáp án + tối đa 4 phương án gần nghĩa (soạn sẵn, mỗi cái có lý do bị loại theo cue)
+ * + phương án thường (pickDistractors, không quá gần nghĩa đáp án) cho đủ 6.
+ * Trả về {options (chưa xáo), near: [id], far: [id]}; null nếu từ chưa có dữ liệu Khó.
+ */
+export function pickHardOptions(word, idx, hard, rng = Math.random) {
+  const e = hardEntry(word, idx, hard);
+  if (!e) return null;
+  const near = shuffle(e.near.map((x) => x.id), rng).slice(0, HARD_NEAR_MAX);
+  const taken = new Set([word.id].concat(near));
+  const shown = new Set([word.id].concat(near).map((id) => lc(idx.byId[id].word)));
+  const far = [];
+  const want = HARD_OPTIONS - 1 - near.length;
+  // lấy dư rồi lọc: bỏ từ đã là phương án gần nghĩa hoặc hiện cùng chữ
+  for (const id of pickDistractors(word, idx, want + near.length + 2, rng)) {
+    if (far.length >= want) break;
+    const w = idx.byId[id];
+    if (taken.has(id) || shown.has(lc(w.word))) continue;
+    taken.add(id); shown.add(lc(w.word)); far.push(id);
+  }
+  return { options: [word.id].concat(near, far), near, far };
+}
+
+/** Lý do loại một phương án gần nghĩa ('' nếu không có). */
+export function hardWhy(word, idx, hard, id) {
+  const e = hardEntry(word, idx, hard);
+  const x = e && e.near.find((n) => n.id === id);
+  return x ? x.why : '';
+}
+
+/** Kiểm tra data/m2w-hard.json (dùng ở scripts/check-hard.js và test). Trả về {errors, missing}. */
+export function validateHard(hard, idx) {
+  const errors = [], err = (m) => errors.push(m);
+  if (!hard || hard.schemaVersion !== 1) err('schemaVersion phải là 1');
+  const words = (hard && hard.words) || {};
+  const never = new Set();
+  ((hard && hard.neverTogether) || []).forEach((p, i) => {
+    if (!Array.isArray(p) || p.length !== 2) { err(`neverTogether[${i}]: phải là cặp hai id`); return; }
+    p.forEach((id) => { if (!idx.byId[id]) err(`neverTogether[${i}]: không có từ "${id}"`); });
+    never.add(p[0] + '|' + p[1]); never.add(p[1] + '|' + p[0]);
+  });
+  Object.keys(words).forEach((id) => {
+    const e = words[id], w = idx.byId[id];
+    if (!w) { err(`${id}: không có trong data/clusters`); return; }
+    if (!e || typeof e.cue !== 'string' || e.cue.trim().length < 8) err(`${id}: thiếu "cue" (gợi ý phân biệt)`);
+    const near = Array.isArray(e && e.near) ? e.near : [];
+    if (near.length < 2 || near.length > HARD_NEAR_MAX) err(`${id}: cần 2–${HARD_NEAR_MAX} phương án gần nghĩa (đang có ${near.length})`);
+    const seen = new Set([lc(w.word)]);
+    near.forEach((x) => {
+      const n = x && idx.byId[x.id];
+      if (!n) { err(`${id}: phương án "${x && x.id}" không có trong data/clusters`); return; }
+      if (x.id === id) err(`${id}: phương án gần nghĩa trùng đáp án`);
+      if (!x.why || String(x.why).trim().length < 8) err(`${id} › ${x.id}: thiếu lý do loại (why)`);
+      if (normMeaning(n.meaning) === normMeaning(w.meaning)) err(`${id} › ${x.id}: nghĩa giống hệt đáp án`);
+      if (never.has(id + '|' + x.id)) err(`${id} › ${x.id}: cặp thay thế được cho nhau (neverTogether)`);
+      if (seen.has(lc(n.word))) err(`${id} › ${x.id}: hiển thị trùng chữ "${n.word}"`);
+      seen.add(lc(n.word));
+    });
+  });
+  const missing = idx.words.filter((w) => !w.custom && !words[w.id]).map((w) => w.id);
+  return { errors, missing };
+}

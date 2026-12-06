@@ -103,6 +103,20 @@ Thứ tự ưu tiên khi chọn phương án nhiễu:
 
 Nhóm `neutral` được coi là hợp với mọi hướng ở các bước cùng `direction`. Phương án có `meaning` giống hệt từ đúng luôn bị loại.
 
+## Nghĩa → Từ chế độ Khó (`data/m2w-hard.json`)
+
+Chế độ Khó (chọn ở Luyện tập › Nghĩa → Từ, hoặc nút Thường / Khó trong Câu hỏi nhanh; nhớ theo trình duyệt, khóa `gre.m2wHard`) cho 6 phương án: đáp án, 3–4 từ **cùng trường nghĩa** soạn sẵn, và 1–2 phương án thường cho đủ. Vì các từ gần nghĩa có thể cùng hợp với câu ví dụ, thẻ Khó luôn hiện dòng **Cần tìm** (`cue`) nêu đúng điểm khác biệt (đối tượng, mức độ, sắc thái, ngữ pháp); mỗi phương án gần nghĩa có lý do bị loại (`why`) hiện sau khi chọn.
+
+```json
+"words": { "grudging": { "cue": "Miễn cưỡng: không muốn nhưng vẫn phải thừa nhận",
+  "near": [ { "id": "unqualified", "why": "unqualified là trọn vẹn, không dè dặt; không có ý miễn cưỡng" }, ... ] } },
+"neverTogether": [ ["venerate", "revere"], ... ]
+```
+
+- `near`: 2–4 id có thật; mỗi cái **phải** bị loại bởi `cue` (không chỉ bởi câu ví dụ). Không dùng từ đồng nghĩa thật sự của đáp án.
+- `neverTogether`: các cặp thay thế được cho nhau; `npm run check` báo lỗi nếu một cặp xuất hiện như đáp án và phương án gần nghĩa của nhau, nếu nghĩa tiếng Việt giống hệt, thiếu `why`, hoặc hai phương án hiển thị cùng chữ.
+- Thêm cụm mới: thêm mục cho các từ mới (thiếu thì chỉ cảnh báo, thẻ Khó của từ đó dùng 4 phương án thường).
+
 ## Ánh xạ phương án GRE về `id` từ
 
 Phương án trong câu GRE được ánh xạ về `id` từ để cập nhật lịch ôn và ghi nhầm lẫn. Các dạng được xử lý:

@@ -8,7 +8,7 @@ import { renderMarkup, maskForms } from '../render.js';
 import { pickDistractors } from '../distractors.js';
 import { gradeExercise, pickExerciseForWord, wrongAnswerIds } from '../vocab.js';
 import { insertQuickCards, otherExercisesFor } from '../bank.js';
-import { wordDetail, resultLine, contrastHtml } from './common.js';
+import { wordDetail, resultLine, contrastHtml, ensureM2WOptions, hardCueHtml, hardContrastHtml } from './common.js';
 import { difficultyHtml, skillsHtml, groupLabelsHtml, wordsInQuestionHtml, vocabIntroHtml } from './grevocab.js';
 
 const shuffle = (a) => S.shuffle(a);
@@ -23,6 +23,7 @@ export function startSession(kind, cards, opts = {}) {
     exam: !!App.settings.examMode, thinkFirst: !!App.settings.thinkFirst && !App.settings.examMode,
     answered: 0, right: 0, wrong: {}, examLog: [], requeued: {},
     quickUsed: new Set(), greWrong: [],
+    m2wHard: !!opts.m2wHard, // Nghĩa → Từ chế độ Khó (Luyện tập): mọi thẻ m2w của phiên, kể cả thẻ ôn lại
     // màn "Từ vựng cần biết" trước bộ bài GRE của Luyện tập (tắt được trong Cài đặt)
     intro: kind === 'practice' && !App.settings.skipVocabIntro && cards.some((c) => c.type === 'gre')
   };
@@ -214,17 +215,21 @@ function cardM2W(c) {
   const w = word(c.wordId);
   if (!w) return skipCard();
   const se = App.session;
-  if (!c.options) c.options = shuffle([w.id].concat(pickDistractors(w, App.idx, 3)));
+  ensureM2WOptions(c, w, se.m2wHard, shuffle, () => pickDistractors(w, App.idx, 3));
   // Mặc định chỉ hiện câu ví dụ; nghĩa và sắc thái là gợi ý, bấm (hoặc phím H) mới hiện. Từ không có ví dụ thì hiện nghĩa luôn.
-  const showMeaning = !w.example || c.meaningShown || c.picked;
+  // Thẻ Khó: dòng "Cần tìm" luôn hiện (nó loại các phương án gần nghĩa), nghĩa đầy đủ chỉ hiện sau khi chọn.
+  const showMeaning = c.hard ? !!c.picked : (!w.example || c.meaningShown || c.picked);
   const meaningHtml = '<div class="meaning-big">' + esc(w.meaning) + '</div>' +
     (w.nuance ? '<p class="nuance">' + maskForms(esc(w.nuance), w) + '</p>' : '');
-  let h = '<article class="card">' + kindLine(c, 'Nghĩa → Từ');
+  let h = '<article class="card">' + kindLine(c, c.hard ? 'Nghĩa → Từ · Khó' : 'Nghĩa → Từ');
   if (w.example) h += '<div class="prompt-example example m2w-lead">' + maskForms(renderMarkup(w.example, true), w) + '</div>';
-  h += showMeaning ? (w.example ? '<div class="m2w-hint">' + meaningHtml + '</div>' : meaningHtml)
-    : '<div class="m2w-hint-btn"><button class="btn quiet" data-act="m2w-hint">Gợi ý: xem nghĩa <kbd>H</kbd></button></div>';
+  if (c.hard) h += hardCueHtml(w);
+  else {
+    h += showMeaning ? (w.example ? '<div class="m2w-hint">' + meaningHtml + '</div>' : meaningHtml)
+      : '<div class="m2w-hint-btn"><button class="btn quiet" data-act="m2w-hint">Gợi ý: xem nghĩa <kbd>H</kbd></button></div>';
+  }
   const hintKey = (e) => {
-    if (!showMeaning && (e.key === 'h' || e.key === 'H') && !isTyping(e)) { e.preventDefault(); c.meaningShown = true; render(); return true; }
+    if (!showMeaning && !c.hard && (e.key === 'h' || e.key === 'H') && !isTyping(e)) { e.preventDefault(); c.meaningShown = true; render(); return true; }
     return false;
   };
   if (!(c.revealed || !se.thinkFirst)) {
@@ -232,7 +237,7 @@ function cardM2W(c) {
     App.keyHandler = (e) => { if (hintKey(e)) return; if ((e.key === ' ' || e.key === 'Enter') && !isTyping(e)) { e.preventDefault(); c.revealed = true; render(); } };
     return h + '</article>';
   }
-  h += '<div class="options" role="group" aria-label="Chọn từ đúng">' + c.options.map((id, k) => {
+  h += '<div class="options' + (c.hard ? ' opts6' : '') + '" role="group" aria-label="Chọn từ đúng">' + c.options.map((id, k) => {
     let cls = '', mark = '';
     if (c.picked) {
       if (id === w.id) { cls = ' correct'; mark = '✓ Đúng'; } else if (id === c.picked) { cls = ' wrong'; mark = '✗ Bạn chọn'; }
@@ -243,7 +248,7 @@ function cardM2W(c) {
   if (c.picked) {
     const ok = c.picked === w.id;
     h += resultLine(ok, ok ? 'Chính xác' : 'Chưa đúng. Đáp án: ' + esc(w.word));
-    h += contrastHtml(c.options, w.id, c.picked);
+    h += c.hard ? hardContrastHtml(c, w) : contrastHtml(c.options, w.id, c.picked);
     if (w.example) h += '<div class="example" style="margin-top:12px">' + renderMarkup(w.example) + '</div>';
     h += '<div class="card-actions"><button class="btn primary" data-act="next">Câu tiếp <kbd>Enter</kbd></button></div>';
     App.keyHandler = (e) => { if (e.key === 'Enter' && !isTyping(e)) { e.preventDefault(); nextCard(); } };

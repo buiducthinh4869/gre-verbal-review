@@ -41,7 +41,7 @@ assets/
 apps-script/            rootDir của clasp: Api.js, Auth.js, Store.js, Admin.js, Migrate.js
 data/                   index.json + clusters/*.json + mocks/ (đề thi thử cố định)
 scripts/                check-data, deploy-api, admin-cli, e2e-api, dev-server, backup-csv
-tests/                  srs, distractors, mock, bank, content, api (server chạy trong giả lập Apps Script)
+tests/                  srs, distractors, hard (Nghĩa → Từ Khó), mock, bank, content, api (server chạy trong giả lập Apps Script)
 ```
 
 ## Các trang
@@ -54,7 +54,7 @@ Thanh tab: Hôm nay · Từ vựng · **Reading** (`#rclearn`) · **Quant** (`#q
   - `#vocab/<cụm>/<nhóm>/<từ>`: danh sách từ của nhóm, mở sẵn chi tiết từ.
 
   Ô tìm kiếm ở mọi cấp tìm trên toàn bộ các cụm, mỗi kết quả kèm nhãn `Cụm › Nhóm`. Trang nhớ cấp xem gần nhất theo từng tài khoản.
-- **Luyện tập**: phạm vi gồm nhiều cụm, một nhóm, chỉ ★★★, hoặc chỉ sổ từ hay quên. Dạng GRE chuẩn lấy bài có `targets` thuộc phạm vi đã chọn.
+- **Luyện tập**: phạm vi gồm nhiều cụm, một nhóm, chỉ ★★★, hoặc chỉ sổ từ hay quên. Dạng GRE chuẩn lấy bài có `targets` thuộc phạm vi đã chọn. Nghĩa → Từ có hai độ khó: Thường (4 phương án) và **Khó** (6 phương án, 3–4 từ gần nghĩa khác sắc thái, kèm dòng "Cần tìm" và lý do loại từng phương án; dữ liệu `data/m2w-hard.json`, xem UPDATE.md). Câu hỏi nhanh ở trang Hôm nay dùng cùng lựa chọn này; trên màn hình rộng, cột câu hỏi nhanh có thanh cuộn riêng.
 - **Reading** (`#reading`, `assets/views/reading.js`, lõi `assets/rcpractice.js`): luyện từng đoạn văn, lọc theo loại đoạn, 13 dạng câu (trường `task` của câu Reading) và trạng thái; chế độ Học (chấm từng câu, cách làm 3 bước và 2 bẫy của dạng câu) và Có giờ (1,5 phút/câu). Nhật ký lý do sai, thống kê theo dạng câu. Lịch sử lưu trên trình duyệt (`gre.rcHist.<userId>`). Đoạn đang giữ cho đề cố định chưa làm bị ẩn.
 - **Quant** (`#quant`, `assets/views/quant.js`, lõi `assets/quant.js`): mỗi ngày 4 câu sinh ngẫu nhiên từ 28 mẫu có tham số, cố định theo ngày và tài khoản, ưu tiên các kiểu bẫy hay sai (trọng số ban đầu theo sổ lỗi Notre Dame 26/11/2026). Đủ 4 dạng QC, chọn 1, chọn nhiều, điền số. Nút sao chép dữ liệu lỗi (JSON) để Claude dựng đề Quant đầy đủ. `tests/quant.test.js` kiểm tra đáp án mọi mẫu bằng vét cạn. Lịch sử lưu trên trình duyệt (`gre.quantHist.<userId>`).
 - **Chiến lược** (`#tips`, `assets/views/tips.js`): cấu trúc đề rút gọn, cách chấm, mẹo TC/SE/Reading, dạng câu Reading, lỗi lập luận, bẫy, phân bổ thời gian (tóm tắt từ The Official Guide qua NotebookLM).
@@ -98,7 +98,7 @@ Thanh tab: Hôm nay · Từ vựng · **Reading** (`#rclearn`) · **Quant** (`#q
 ## Lệnh
 
 ```bash
-npm run check        # kiểm tra schema dữ liệu từ vựng
+npm run check        # kiểm tra schema dữ liệu từ vựng, câu dễ có hai đáp án, dữ liệu Nghĩa → Từ Khó
 npm test             # test logic client + test server trong giả lập Apps Script
 npm run dev          # chạy thử trên máy: http://localhost:8787 (API giả lập, KHÔNG đụng Sheet thật)
                      #   tài khoản thử cục bộ: user01 / thu-user01, user02 / thu-user02, ...
