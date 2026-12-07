@@ -217,19 +217,24 @@ function cardM2W(c) {
   const se = App.session;
   ensureM2WOptions(c, w, se.m2wHard, shuffle, () => pickDistractors(w, App.idx, 3));
   // Mặc định chỉ hiện câu ví dụ; nghĩa và sắc thái là gợi ý, bấm (hoặc phím H) mới hiện. Từ không có ví dụ thì hiện nghĩa luôn.
-  // Thẻ Khó: dòng "Cần tìm" luôn hiện (nó loại các phương án gần nghĩa), nghĩa đầy đủ chỉ hiện sau khi chọn.
+  // Thẻ Khó: dòng "Cần tìm" (điểm phân biệt các từ gần nghĩa) cũng là gợi ý, ẩn đến khi bấm (H) hoặc đã chọn;
+  // nghĩa đầy đủ chỉ hiện sau khi chọn.
   const showMeaning = c.hard ? !!c.picked : (!w.example || c.meaningShown || c.picked);
+  const showCue = !w.example || c.meaningShown || !!c.picked;
   const meaningHtml = '<div class="meaning-big">' + esc(w.meaning) + '</div>' +
     (w.nuance ? '<p class="nuance">' + maskForms(esc(w.nuance), w) + '</p>' : '');
   let h = '<article class="card">' + kindLine(c, c.hard ? 'Nghĩa → Từ · Khó' : 'Nghĩa → Từ');
   if (w.example) h += '<div class="prompt-example example m2w-lead">' + maskForms(renderMarkup(w.example, true), w) + '</div>';
-  if (c.hard) h += hardCueHtml(w);
-  else {
+  if (c.hard) {
+    h += showCue ? hardCueHtml(w)
+      : '<div class="m2w-hint-btn"><button class="btn quiet" data-act="m2w-hint">Gợi ý: xem điểm phân biệt <kbd>H</kbd></button>' +
+        '<span class="hint-note">Không xem gợi ý, câu ví dụ có thể hợp với hơn một từ gần nghĩa.</span></div>';
+  } else {
     h += showMeaning ? (w.example ? '<div class="m2w-hint">' + meaningHtml + '</div>' : meaningHtml)
       : '<div class="m2w-hint-btn"><button class="btn quiet" data-act="m2w-hint">Gợi ý: xem nghĩa <kbd>H</kbd></button></div>';
   }
   const hintKey = (e) => {
-    if (!showMeaning && !c.hard && (e.key === 'h' || e.key === 'H') && !isTyping(e)) { e.preventDefault(); c.meaningShown = true; render(); return true; }
+    if ((c.hard ? !showCue : !showMeaning) && (e.key === 'h' || e.key === 'H') && !isTyping(e)) { e.preventDefault(); c.meaningShown = true; render(); return true; }
     return false;
   };
   if (!(c.revealed || !se.thinkFirst)) {

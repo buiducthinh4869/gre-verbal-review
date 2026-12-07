@@ -143,13 +143,15 @@ function quickM2W(c) {
   const w = word(c.wordId);
   ensureM2WOptions(c, w, m2wHardOn(), S.shuffle, () => pickDistractors(w, App.idx, 3));
   // Mặc định chỉ hiện câu ví dụ; nghĩa là gợi ý, bấm mới hiện. Từ không có ví dụ thì hiện nghĩa luôn.
-  // Thẻ Khó: dòng "Cần tìm" luôn hiện thay cho nút gợi ý.
+  // Thẻ Khó: dòng "Cần tìm" là gợi ý, ẩn đến khi bấm hoặc đã chọn.
   const meaningHtml = '<div class="q-prompt">' + esc(w.meaning) + '</div>' +
     (w.nuance ? '<p class="q-nuance">' + maskForms(esc(w.nuance), w) + '</p>' : '');
   let h = '<div class="q-kind">Nghĩa → Từ' + (c.hard ? ' · Khó' : '') + '</div>';
   if (c.hard) {
     if (w.example) h += '<div class="q-example example m2w-lead">' + maskForms(renderMarkup(w.example, true), w) + '</div>';
-    h += hardCueHtml(w);
+    h += (!w.example || c.meaningShown || c.picked) ? hardCueHtml(w)
+      : '<div class="m2w-hint-btn"><button class="btn quiet" data-act="q-hint">Gợi ý: xem điểm phân biệt</button>' +
+        '<span class="hint-note">Không xem gợi ý, câu ví dụ có thể hợp với hơn một từ gần nghĩa.</span></div>';
   } else if (!w.example) h += meaningHtml;
   else {
     h += '<div class="q-example example m2w-lead">' + maskForms(renderMarkup(w.example, true), w) + '</div>';
