@@ -1086,8 +1086,13 @@ h1, h2, h3, .hero-title, .page-head h1, .word-big, .meaning-big, .group-head h3,
 .rc-text b.rc-bold { font-weight: 700; }
 
 /* Tab Luyện Reading (#reading) */
-.rcp-setup { margin: 0 0 16px; }
-.rcp-setup .field + .field { margin-top: 12px; }
+.rcp-setup { margin: 0 0 32px; padding: 22px 24px 24px; }
+.rcp-setup .field + .field { margin-top: 22px; }
+.rcp-setup .field .label { margin-bottom: 10px; }
+.rcp-setup .field .help { margin-top: 10px; }
+.rcp-setup .chips-wrap { gap: 8px 8px; }
+.rcp-setup .form-grid { margin-top: 28px; }
+.rcp-setup + h2, .rcp-setup + .section { margin-top: 8px; }
 .rcp-guide { margin: 0 0 18px; }
 .rcp-guide summary, .rcp-routine summary { cursor: pointer; }
 .rcp-stats td.bad, .rcp-res .bad, .page-head .bad { color: var(--bad); font-weight: 600; }
