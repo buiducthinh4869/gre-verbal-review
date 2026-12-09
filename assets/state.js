@@ -36,7 +36,7 @@ export const App = {
   session: null,
   vocab: { c: null, g: null, all: false, open: null, q: '', prio: 'all', status: 'all' },
   // today: null = phạm vi theo cụm; 'all' | 'due' | 'new' | 'leech' = phạm vi "Danh sách hôm nay" (cả danh sách hoặc một thẻ)
-  practice: { clusters: [], group: 'all', p3: false, leech: false, mode: 'w2m', count: '20', kinds: [], diffs: [], skills: [], onlyNew: false, useGroup: 'all', today: null },
+  practice: { clusters: [], groups: [], p3: false, leech: false, mode: 'w2m', count: '20', kinds: [], diffs: [], skills: [], onlyNew: false, useGroup: 'all', today: null },
   todayList: { tab: null, open: null }, // khối Danh sách hôm nay: thẻ đang mở (null = tự chọn), mở / thu gọn (null = theo khổ màn hình)
   editId: null,
   keyHandler: null,

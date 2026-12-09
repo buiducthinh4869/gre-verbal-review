@@ -1,4 +1,4 @@
-// Trang Luyện tập: chọn phạm vi (nhiều cụm, một nhóm, chỉ ★★★, chỉ sổ từ hay quên; hoặc Danh sách hôm nay) và dạng bài.
+// Trang Luyện tập: chọn phạm vi (nhiều cụm, nhiều nhóm, chỉ ★★★, chỉ sổ từ hay quên; hoặc Danh sách hôm nay) và dạng bài.
 // Dạng GRE chuẩn có thêm bộ lọc dạng câu, độ khó, kỹ năng, chỉ câu mới, "có dùng nhóm…", và bảng Ngân hàng câu hỏi.
 import { App, S, TL, esc, views, actions, render, toast, setSetting, switchHtml, heldIds, practiceExercises, todayLists, todayScopeIds } from '../state.js';
 import { KINDS, KIND_SHORT, DIFFICULTY, SKILLS, filterExercises, bankTable } from '../bank.js';
@@ -14,7 +14,7 @@ const TODAY_LABEL = Object.assign({ all: 'Cả danh sách' }, TL.CARD_LABEL);
 
 export function scopeWords(P = App.practice) {
   if (P.today) return todayScopeIds(P.today).map((id) => App.idx.byId[id]).filter(Boolean);
-  return App.idx.words.filter((w) => (!P.clusters.length || P.clusters.includes(w.clusterId)) && (P.group === 'all' || w.group === P.group) &&
+  return App.idx.words.filter((w) => (!P.clusters.length || P.clusters.includes(w.clusterId)) && (!P.groups.length || P.groups.includes(w.group)) &&
     (!P.p3 || w.priority === 3) && (!P.leech || S.isLeech(App.progress[w.id])));
 }
 /**
@@ -38,7 +38,7 @@ export function filteredExercises() {
 function scopeScales() {
   const P = App.practice;
   const ids = new Set(scopeWords().map((w) => w.group));
-  return Object.values(App.idx.groupById).filter((g) => g.scale && (P.today || (inClusters(g.clusterId) && (P.group === 'all' || g.id === P.group))) && ids.has(g.id) && App.idx.words.some((w) => w.group === g.id));
+  return Object.values(App.idx.groupById).filter((g) => g.scale && (P.today || (inClusters(g.clusterId) && (!P.groups.length || P.groups.includes(g.id)))) && ids.has(g.id) && App.idx.words.some((w) => w.group === g.id));
 }
 
 const chip = (act, id, on, label, extra) => '<button class="chip" data-act="' + act + '" data-id="' + esc(String(id)) + '" aria-pressed="' + !!on + '"' + (extra || '') + '>' + label + '</button>';
@@ -91,8 +91,15 @@ function scopeField(P, clusters, groups) {
     '<button class="chip" data-act="p-cluster" data-id="all" aria-pressed="' + !P.clusters.length + '">Tất cả</button>' +
     clusters.map((c) => '<button class="chip" data-act="p-cluster" data-id="' + c.id + '" aria-pressed="' + P.clusters.includes(c.id) + '">' + esc(c.title) + '</button>').join('') + '</div></div>';
   const multi = P.clusters.length !== 1;
-  h += '<div class="field"><label for="pgroup">Nhóm</label><select class="input" id="pgroup"><option value="all">Mọi nhóm trong phạm vi</option>' +
-    groups.map((g) => '<option value="' + g.id + '"' + (P.group === g.id ? ' selected' : '') + '>' + (multi ? esc(g.clusterTitle) + ' › ' : '') + esc(g.title) + (g.scale ? ' (thang)' : '') + '</option>').join('') + '</select></div>';
+  const gchip = (g) => chip('p-group', g.id, P.groups.includes(g.id), esc(g.title) + (g.scale ? ' <span class="muted small">(thang)</span>' : ''));
+  let gh = '';
+  if (multi) {
+    const by = [];
+    groups.forEach((g) => { let b = by[by.length - 1]; if (!b || b.t !== g.clusterTitle) by.push(b = { t: g.clusterTitle, gs: [] }); b.gs.push(g); });
+    gh = by.map((b) => '<div class="group-block"><div class="group-cl muted small">' + esc(b.t) + '</div><div class="chips-wrap">' + b.gs.map(gchip).join('') + '</div></div>').join('');
+  } else gh = '<div class="chips-wrap">' + groups.map(gchip).join('') + '</div>';
+  h += '<div class="field"><span class="label" id="pgr-l">Nhóm <span class="muted small">(chọn được nhiều nhóm' + (P.groups.length ? ' · đang chọn ' + P.groups.length : '') + ')</span></span>' +
+    '<div role="group" aria-labelledby="pgr-l"><div class="chips-wrap">' + chip('p-group', 'all', !P.groups.length, 'Mọi nhóm trong phạm vi') + '</div>' + gh + '</div></div>';
   const nLeech = App.idx.words.filter((w) => S.isLeech(App.progress[w.id])).length;
   h += '<div><div class="switch-row"><div class="t"><b>Chỉ từ ưu tiên ★★★</b><span>Những từ phải thuộc</span></div>' + switchHtml('pp3', P.p3, 'Chỉ từ ưu tiên ba sao') + '</div>' +
     '<div class="switch-row"><div class="t"><b>Chỉ sổ từ hay quên</b><span>' + (nLeech ? nLeech + ' từ trong sổ' : 'Sổ đang trống') + '</span></div>' + switchHtml('pleech', P.leech, 'Chỉ từ trong sổ từ hay quên') + '</div></div>';
@@ -108,7 +115,8 @@ views.practice = {
     P.clusters = P.clusters.filter((id) => clusters.some((c) => c.id === id));
     let groups = [];
     clusters.forEach((c) => { if (inClusters(c.id)) groups = groups.concat(c.groups.map((g) => Object.assign({ clusterTitle: c.title }, g))); });
-    if (P.group !== 'all' && !groups.some((g) => g.id === P.group)) P.group = 'all';
+    if (!Array.isArray(P.groups)) P.groups = [];
+    P.groups = P.groups.filter((id) => groups.some((g) => g.id === id));
     const words = scopeWords();
     const greScope = scopeExercises(words).length;
     const greN = filteredExercises().length;
@@ -195,6 +203,12 @@ Object.assign(actions, {
     toggleIn('clusters', t.dataset.id, visibleClusters().length);
     renderKeep('[data-act="p-cluster"][data-id="' + t.dataset.id + '"]');
   },
+  'p-group': (t) => {
+    let n = 0;
+    visibleClusters().forEach((c) => { if (inClusters(c.id)) n += c.groups.length; });
+    toggleIn('groups', t.dataset.id, n);
+    renderKeep('[data-act="p-group"][data-id="' + t.dataset.id + '"]');
+  },
   'p-kind': (t) => { toggleIn('kinds', t.dataset.id, KINDS.length); renderKeep('[data-act="p-kind"][data-id="' + t.dataset.id + '"]'); },
   'p-diff': (t) => { toggleIn('diffs', t.dataset.id === 'all' ? 'all' : Number(t.dataset.id), 3); renderKeep('[data-act="p-diff"][data-id="' + t.dataset.id + '"]'); },
   'p-skill': (t) => { toggleIn('skills', t.dataset.id, Object.keys(SKILLS).length); renderKeep('[data-act="p-skill"][data-id="' + t.dataset.id + '"]'); },
@@ -210,8 +224,7 @@ Object.assign(actions, {
 document.addEventListener('change', (e) => {
   if (App.view !== 'practice') return;
   const t = e.target;
-  if (t.id === 'pgroup') { App.practice.group = t.value; render(); }
-  else if (t.id === 'pusegroup') { App.practice.useGroup = t.value; renderKeep('#pusegroup'); }
+  if (t.id === 'pusegroup') { App.practice.useGroup = t.value; renderKeep('#pusegroup'); }
   else if (t.id === 'pp3') { App.practice.p3 = t.checked; render(); }
   else if (t.id === 'pleech') { App.practice.leech = t.checked; render(); }
   else if (t.id === 'pnew') { App.practice.onlyNew = t.checked; renderKeep('#pnew'); }

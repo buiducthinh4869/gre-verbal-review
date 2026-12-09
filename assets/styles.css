@@ -1249,3 +1249,8 @@ h1, h2, h3, .hero-title, .page-head h1, .word-big, .meaning-big, .group-head h3,
 .seg-sm .chip { padding: 3px 10px; font-size: 13px; min-height: 0; }
 .hard-seg { flex-wrap: wrap; }
 .m2w-hint-btn .hint-note { display: block; margin-top: 4px; font-size: 13px; color: var(--muted); }
+
+/* Luyện tập: chọn nhiều nhóm */
+.group-block { margin-top: 10px; }
+.group-cl { margin: 0 0 6px; font-weight: 600; }
+.chip[aria-pressed="true"] .muted { color: inherit; opacity: .75; }
