@@ -5,7 +5,7 @@ import {
   dailyQueue, toast, isTyping, render, go, stopTimer, now, heldIds, practiceExercises, readToday
 } from '../state.js';
 import { renderMarkup, maskForms } from '../render.js';
-import { pickDistractors } from '../distractors.js';
+import { pickDistractors, pickMeaningOptions } from '../distractors.js';
 import { gradeExercise, pickExerciseForWord, wrongAnswerIds } from '../vocab.js';
 import { insertQuickCards, otherExercisesFor } from '../bank.js';
 import { wordDetail, resultLine, contrastHtml, ensureM2WOptions, hardCueHtml, hardContrastHtml } from './common.js';
@@ -121,7 +121,6 @@ views.session = {
     const se = App.session;
     if (!se || se.intro || se.i >= se.cards.length) return;
     const c = card();
-    if (c.type === 'w2m') { const ta = document.getElementById('typed'); if (ta) ta.value = c.typed || ''; }
     if (c.type === 'gre') startGreTimer(c);
     if (c.type === 'scale') bindScaleDnD(c);
   }
@@ -154,60 +153,66 @@ function cardIntro(c) {
     '<div class="card-actions"><button class="btn primary" data-act="next">Đã đọc, sang câu tiếp <kbd>Enter</kbd></button></div></article>';
 }
 
-/* ---------------- Từ → Nghĩa (tự chấm) ---------------- */
-function gradeBtn(r, label, key, suggest) {
-  return '<button class="btn grade ' + r + (suggest === r ? ' suggest' : '') + '" data-act="w2m-grade" data-r="' + r + '">' +
-    '<span class="g-label">' + { again: '✗ ', hard: '~ ', good: '✓ ' }[r] + label + '</span><kbd>' + key + '</kbd></button>';
+/* ---------------- Từ → Nghĩa (trắc nghiệm: chọn đúng nghĩa giữa nghĩa của các từ gần nghĩa) ---------------- */
+/** Nghĩa hiển thị trên phương án: che chữ tiếng Anh của đáp án và của chính phương án (vd "gloss over = …"). */
+function optMeaning(id, w) {
+  const x = word(id);
+  return maskForms(maskForms(esc(x.meaning), w), x);
 }
 
 function cardW2M(c) {
   const w = word(c.wordId);
   if (!w) return skipCard();
+  const se = App.session;
+  if (!c.options) {
+    const r = pickMeaningOptions(w, App.idx, App.hard);
+    c.options = shuffle(r.options);
+    c.near = r.near;
+  }
   let h = '<article class="card">' + kindLine(c, 'Từ → Nghĩa') +
     '<h2 class="word-big">' + esc(w.word) + '</h2><div class="word-sub"><span class="pos">' + esc(posLabel(w.pos)) + '</span>' + stars(w.priority) + '</div>';
-  if (!c.revealed) {
-    h += '<label class="sr-only" for="typed">Nghĩa bạn nhớ</label><textarea class="input" id="typed" rows="2" placeholder="Viết nghĩa bạn nhớ (không bắt buộc)"></textarea>' +
-      '<div class="card-actions"><button class="btn primary" data-act="w2m-reveal">Xem đáp án <kbd>Space</kbd></button></div>';
-    App.keyHandler = (e) => {
-      if (e.key === 'Enter' && e.target.id === 'typed' && !e.shiftKey) { e.preventDefault(); revealW2M(); return; }
-      if ((e.key === ' ' || e.key === 'Enter') && !isTyping(e)) { e.preventDefault(); revealW2M(); }
-    };
+  if (!(c.revealed || !se.thinkFirst)) {
+    h += '<div class="think"><p>Tự nhớ nghĩa trước (hướng, mức độ, sắc thái), rồi mới xem lựa chọn.</p><button class="btn primary" data-act="show-options">Hiện lựa chọn <kbd>Space</kbd></button></div>';
+    App.keyHandler = (e) => { if ((e.key === ' ' || e.key === 'Enter') && !isTyping(e)) { e.preventDefault(); c.revealed = true; render(); } };
+    return h + '</article>';
+  }
+  if (!c.picked) h += '<p class="muted small w2m-ask">Chọn nghĩa đúng của từ. Các phương án gần nghĩa chỉ khác nhau ở hướng, mức độ hoặc sắc thái.</p>';
+  h += '<div class="options opts6 w2m-opts" role="group" aria-label="Chọn nghĩa đúng">' + c.options.map((id, k) => {
+    let cls = '', mark = '', who = '';
+    if (c.picked) {
+      if (id === w.id) { cls = ' correct'; mark = '✓'; } else if (id === c.picked) { cls = ' wrong'; mark = '✗'; }
+      if (id !== w.id) who = '<span class="opt-who">' + esc(word(id).word) + '</span>';
+    }
+    return '<button class="opt' + cls + '" data-act="w2m-pick" data-id="' + id + '"' + (c.picked ? ' disabled' : '') + '>' +
+      '<span class="num">' + (k + 1) + '</span><span class="opt-mean">' + optMeaning(id, w) + who + '</span><span class="mark">' + mark + '</span></button>';
+  }).join('') + '</div>';
+  if (c.picked) {
+    const ok = c.picked === w.id;
+    h += resultLine(ok, ok ? 'Chính xác' : 'Chưa đúng. Nghĩa bạn chọn là của ' + esc(word(c.picked).word));
+    h += c.near && c.near.length ? hardContrastHtml(c, w) : contrastHtml(c.options, w.id, c.picked);
+    if (w.example) h += '<div class="example" style="margin-top:12px">' + renderMarkup(w.example) + '</div>';
+    h += '<div class="card-actions"><button class="btn primary" data-act="next">Câu tiếp <kbd>Enter</kbd></button></div>';
+    App.keyHandler = (e) => { if (e.key === 'Enter' && !isTyping(e)) { e.preventDefault(); nextCard(); } };
   } else {
-    if (c.typed) h += '<div class="muted small">Bạn viết: <span style="color:var(--ink)">' + esc(c.typed) + '</span></div>';
-    h += '<div class="answer"><div class="meaning-big">' + esc(w.meaning) + '</div>' + wordDetail(w, false);
-    const checks = c.checks || [false, false, false];
-    h += '<ul class="checklist" aria-label="Tự kiểm tra">' + ['Hướng (khen hay chê)', 'Mức độ (nhẹ hay mạnh)', 'Điều kiện hoặc sắc thái riêng'].map((t, k) =>
-      '<li><label><input type="checkbox" data-act="w2m-check" data-k="' + k + '"' + (checks[k] ? ' checked' : '') + '><span>' + t + '</span></label></li>').join('') + '</ul>';
-    const n = checks.filter(Boolean).length;
-    const suggest = c.checksTouched ? (n === 3 ? 'good' : n === 2 ? 'hard' : 'again') : '';
-    h += '<p class="grade-hint">Đủ ba ý thì chấm Thuộc. Thiếu một ý thì chấm Tạm.</p><div class="grades">' +
-      gradeBtn('again', 'Chưa nhớ', '1', suggest) + gradeBtn('hard', 'Tạm', '2', suggest) + gradeBtn('good', 'Thuộc', '3', suggest) + '</div></div>';
     App.keyHandler = (e) => {
       if (isTyping(e)) return;
-      const m = { '1': 'again', '2': 'hard', '3': 'good' }[e.key];
-      if (m) { e.preventDefault(); gradeW2M(m); } else if (e.key === 'Enter' && suggest) { e.preventDefault(); gradeW2M(suggest); }
+      const k = parseInt(e.key, 10);
+      if (k >= 1 && k <= c.options.length) { e.preventDefault(); pickW2M(c.options[k - 1]); }
     };
   }
   return h + '</article>';
 }
 
-function revealW2M() {
+function pickW2M(id) {
   const c = card();
-  const ta = document.getElementById('typed');
-  c.typed = ta ? ta.value.trim() : '';
-  c.revealed = true;
+  if (c.picked) return;
+  c.picked = id;
+  const ok = id === c.wordId;
+  record(c.wordId, ok ? 'good' : 'again', { mode: 'w2m', chosen: id }, ok ? [] : [id]);
+  noteResult(ok, [c.wordId]);
+  if (!ok) requeue(c.wordId, 'w2m');
   if (document.activeElement) document.activeElement.blur();
   render();
-}
-
-function gradeW2M(r) {
-  const c = card();
-  if (c.done) return;
-  c.done = true;
-  record(c.wordId, r, { mode: 'w2m', chosen: (c.typed || '').slice(0, 200) });
-  noteResult(r !== 'again', [c.wordId]);
-  if (r === 'again') requeue(c.wordId, 'w2m');
-  nextCard();
 }
 
 /* ---------------- Nghĩa → Từ (trắc nghiệm 4 phương án) ---------------- */
@@ -585,8 +590,7 @@ function retryWrong() {
 Object.assign(actions, {
   'end-session': () => go((App.session && App.session.from) || 'today'),
   'next': () => nextCard(),
-  'w2m-reveal': () => revealW2M(),
-  'w2m-grade': (t) => gradeW2M(t.dataset.r),
+  'w2m-pick': (t) => pickW2M(t.dataset.id),
   'show-options': () => { card().revealed = true; render(); },
   'm2w-hint': () => { card().meaningShown = true; render(); },
   'm2w-pick': (t) => pickM2W(t.dataset.id),
@@ -609,16 +613,3 @@ Object.assign(actions, {
   'nav-from': () => go((App.session && App.session.from) || 'today')
 });
 
-document.addEventListener('change', (e) => {
-  const t = e.target;
-  if (App.view === 'session' && t.matches('[data-act="w2m-check"]')) {
-    const c = card();
-    c.checks = c.checks || [false, false, false];
-    c.checks[Number(t.dataset.k)] = t.checked;
-    c.checksTouched = true;
-    render();
-  }
-});
-document.addEventListener('input', (e) => {
-  if (App.view === 'session' && e.target.id === 'typed' && App.session) card().typed = e.target.value;
-});

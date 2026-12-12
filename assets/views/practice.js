@@ -132,7 +132,7 @@ views.practice = {
     h += '<p class="scope-line">Phạm vi hiện có <b>' + words.length + ' từ</b> và <b>' + greScope + ' câu GRE</b>' +
       (P.today ? ' có từ của danh sách là đáp án' : '') + '.</p>';
     h += '<div class="field"><span class="label">Dạng bài</span><div class="modes" role="radiogroup">' +
-      modeOpt('w2m', 'Từ → Nghĩa', 'Tự nhớ nghĩa rồi tự chấm', avail.w2m + ' từ') +
+      modeOpt('w2m', 'Từ → Nghĩa', 'Trắc nghiệm 6 nghĩa, nhiều nghĩa gần nhau khác sắc thái', avail.w2m + ' từ') +
       modeOpt('m2w', 'Nghĩa → Từ', m2wHardOn() ? 'Khó: 6 phương án, nhiều từ gần nghĩa khác sắc thái' : 'Trắc nghiệm 4 phương án, bẫy sắc thái và mức độ', avail.m2w + ' từ') +
       modeOpt('gre', 'GRE chuẩn', P.today ? 'Câu có từ của danh sách là đáp án' : 'Text Completion và Sentence Equivalence có từ trong phạm vi', greScope + ' câu') +
       modeOpt('scale', 'Xếp thang mức độ', 'Sắp từ nhẹ đến mạnh', avail.scale + ' thang') + '</div></div>';

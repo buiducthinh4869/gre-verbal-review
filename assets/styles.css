@@ -1254,3 +1254,9 @@ h1, h2, h3, .hero-title, .page-head h1, .word-big, .meaning-big, .group-head h3,
 .group-block { margin-top: 10px; }
 .group-cl { margin: 0 0 6px; font-weight: 600; }
 .chip[aria-pressed="true"] .muted { color: inherit; opacity: .75; }
+
+/* ---------- Từ → Nghĩa trắc nghiệm ---------- */
+.w2m-ask { margin: 12px 0 0; }
+.w2m-opts .opt { font: 400 16px/1.4 var(--sans); }
+.w2m-opts .opt-mean { display: flex; flex-direction: column; gap: 2px; }
+.w2m-opts .opt-who { font: 600 13px/1.2 var(--serif); color: var(--muted); }

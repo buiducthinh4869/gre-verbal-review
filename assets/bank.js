@@ -96,7 +96,7 @@ export const QUICK_GAP = [3, 5]; // thẻ ôn nhanh chen vào sau 3–5 thẻ
 /**
  * Chèn thẻ ôn nhanh cho các từ đáp án vừa sai (thay đổi trực tiếp mảng cards).
  * i: vị trí thẻ hiện tại; boxOf(id): hộp của từ TRƯỚC khi trả lời câu này; used: Set từ đã chèn trong phiên (tối đa một lần mỗi từ).
- * Hộp 0–2 → thẻ Nghĩa → Từ (m2w); hộp ≥ 3 → thẻ Từ → Nghĩa (w2m, tự chấm). Trả về các thẻ đã chèn.
+ * Hộp 0–2 → thẻ Nghĩa → Từ (m2w); hộp ≥ 3 → thẻ Từ → Nghĩa (w2m, trắc nghiệm nghĩa). Trả về các thẻ đã chèn.
  */
 export function insertQuickCards(cards, i, wordIds, boxOf, used, rng = Math.random) {
   const added = [];

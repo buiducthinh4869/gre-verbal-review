@@ -194,3 +194,36 @@ export function validateHard(hard, idx) {
   const missing = idx.words.filter((w) => !w.custom && !words[w.id]).map((w) => w.id);
   return { errors, missing };
 }
+
+/* ---------------- Từ → Nghĩa trắc nghiệm ---------------- */
+
+/** Số phương án của thẻ Từ → Nghĩa và số nghĩa gần nghĩa (soạn sẵn ở data/m2w-hard.json) tối đa. */
+export const W2M_OPTIONS = 6;
+export const W2M_NEAR_MAX = 3;
+
+/**
+ * Phương án cho thẻ Từ → Nghĩa: mỗi phương án là nghĩa của một từ khác.
+ *  - tối đa 3 từ gần nghĩa soạn sẵn (cùng hướng, khác sắc thái hoặc mức độ; có lý do loại);
+ *  - phần còn lại lấy từ pickDistractors (confusables, cùng nhóm khác mức, cùng hướng nghĩa).
+ * Loại phương án có nghĩa hiển thị trùng nhau hoặc quá gần nghĩa đáp án (tooClose) để chỉ có một đáp án đúng,
+ * và không để hai phương án sai chung một cụm nghĩa (loại được cả hai cùng lúc, thành gợi ý đáp án).
+ * Trả về {options (chưa xáo), near: [id]}.
+ */
+export function pickMeaningOptions(word, idx, hard, rng = Math.random) {
+  const e = hardEntry(word, idx, hard);
+  const out = [word.id], near = [];
+  const seen = new Set([normMeaning(word.meaning)]);
+  const add = (id, isNear) => {
+    const w = idx.byId[id];
+    if (!w || out.length >= W2M_OPTIONS || out.includes(id)) return;
+    const m = normMeaning(w.meaning);
+    if (!m || seen.has(m)) return;
+    // hai phương án sai chung một cụm nghĩa (vd "hiếu chiến" / "hiếu chiến, hung hăng") thì loại được cả hai một lúc: chỉ giữ một
+    const bg = bigrams(w.meaning);
+    if (out.slice(1).some((o) => { for (const x of bigrams(idx.byId[o].meaning)) if (bg.has(x)) return true; return false; })) return;
+    seen.add(m); out.push(id); if (isNear) near.push(id);
+  };
+  if (e) shuffle(e.near.map((x) => x.id), rng).forEach((id) => { if (near.length < W2M_NEAR_MAX) add(id, true); });
+  pickDistractors(word, idx, W2M_OPTIONS + 4, rng).forEach((id) => add(id, false));
+  return { options: out, near };
+}
