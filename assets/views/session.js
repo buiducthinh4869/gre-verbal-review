@@ -154,10 +154,12 @@ function cardIntro(c) {
 }
 
 /* ---------------- Từ → Nghĩa (trắc nghiệm: chọn đúng nghĩa giữa nghĩa của các từ gần nghĩa) ---------------- */
-/** Nghĩa hiển thị trên phương án: che chữ tiếng Anh của đáp án và của chính phương án (vd "gloss over = …"). */
-function optMeaning(id, w) {
+/** Phương án: nghĩa + sắc thái. Che chữ tiếng Anh của mọi từ trên thẻ (đáp án và các phương án), để không lộ phương án nào của từ nào. */
+function optMeaning(id, c) {
   const x = word(id);
-  return maskForms(maskForms(esc(x.meaning), w), x);
+  const mask = (html) => c.options.reduce((h, o) => maskForms(h, word(o)), html);
+  return '<span class="opt-m">' + mask(esc(x.meaning)) + '</span>' +
+    (x.nuance ? '<span class="opt-nu">' + mask(esc(x.nuance)) + '</span>' : '');
 }
 
 function cardW2M(c) {
@@ -176,15 +178,15 @@ function cardW2M(c) {
     App.keyHandler = (e) => { if ((e.key === ' ' || e.key === 'Enter') && !isTyping(e)) { e.preventDefault(); c.revealed = true; render(); } };
     return h + '</article>';
   }
-  if (!c.picked) h += '<p class="muted small w2m-ask">Chọn nghĩa đúng của từ. Các phương án gần nghĩa chỉ khác nhau ở hướng, mức độ hoặc sắc thái.</p>';
-  h += '<div class="options opts6 w2m-opts" role="group" aria-label="Chọn nghĩa đúng">' + c.options.map((id, k) => {
+  if (!c.picked) h += '<p class="muted small w2m-ask">Chọn nghĩa và sắc thái đúng của từ. Các phương án gần nghĩa chỉ khác nhau ở hướng, mức độ hoặc sắc thái.</p>';
+  h += '<div class="options w2m-opts" role="group" aria-label="Chọn nghĩa đúng">' + c.options.map((id, k) => {
     let cls = '', mark = '', who = '';
     if (c.picked) {
       if (id === w.id) { cls = ' correct'; mark = '✓'; } else if (id === c.picked) { cls = ' wrong'; mark = '✗'; }
       if (id !== w.id) who = '<span class="opt-who">' + esc(word(id).word) + '</span>';
     }
     return '<button class="opt' + cls + '" data-act="w2m-pick" data-id="' + id + '"' + (c.picked ? ' disabled' : '') + '>' +
-      '<span class="num">' + (k + 1) + '</span><span class="opt-mean">' + optMeaning(id, w) + who + '</span><span class="mark">' + mark + '</span></button>';
+      '<span class="num">' + (k + 1) + '</span><span class="opt-mean">' + optMeaning(id, c) + who + '</span><span class="mark">' + mark + '</span></button>';
   }).join('') + '</div>';
   if (c.picked) {
     const ok = c.picked === w.id;

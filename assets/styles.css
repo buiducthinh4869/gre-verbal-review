@@ -1258,5 +1258,10 @@ h1, h2, h3, .hero-title, .page-head h1, .word-big, .meaning-big, .group-head h3,
 /* ---------- Từ → Nghĩa trắc nghiệm ---------- */
 .w2m-ask { margin: 12px 0 0; }
 .w2m-opts .opt { font: 400 16px/1.4 var(--sans); }
-.w2m-opts .opt-mean { display: flex; flex-direction: column; gap: 2px; }
+.w2m-opts { grid-template-columns: 1fr; }
+.w2m-opts .opt { align-items: start; }
+.w2m-opts .opt .num, .w2m-opts .opt .mark { margin-top: 1px; }
+.w2m-opts .opt-mean { display: flex; flex-direction: column; gap: 3px; }
+.w2m-opts .opt-m { font-weight: 500; }
+.w2m-opts .opt-nu { font-size: 14.5px; line-height: 1.45; color: var(--ink-2); }
 .w2m-opts .opt-who { font: 600 13px/1.2 var(--serif); color: var(--muted); }
