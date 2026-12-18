@@ -1,9 +1,10 @@
 // Tab kiến thức Reading (#rclearn) và Quant (#qlearn): định dạng, cách làm, các dạng câu và bài mẫu có lời giải.
 // Chỉ đọc và xem mẫu; luyện tập nằm ở tab Luyện tập (#reading, #quant). Nội dung tóm tắt từ The Official Guide qua NotebookLM.
-import { App, esc, views, heldIds } from '../state.js';
+import { App, esc, views, actions, heldIds, syncHash } from '../state.js';
 import { LS } from '../api.js';
 import { tocLayout, bindToc, callout, calloutList } from './ui.js';
-import { TASKS, TASK_ORDER, READ_GUIDE, LENGTHS, taskOf } from '../rcpractice.js';
+import { LENGTHS, taskOf } from '../rcpractice.js';
+import { RC_GROUPS, RC_LESSONS, RC_CHEAT, RC_SIGNALS, WRONG, lessonById } from '../rclessons.js';
 import { rcAnswers } from '../reading.js';
 import { TEMPLATE_IDS, templateMeta, makeItem, TRAPS, TOPICS, QC_CHOICES, FMT_LABEL, answerText } from '../quant.js';
 
@@ -12,16 +13,7 @@ const sentHtml = (s) => esc(s).replace(/\*\*([^*]+)\*\*/g, '<b class="rc-bold">$
 const sentPlain = (s) => String(s || '').replace(/\*\*/g, '');
 
 /* ================= Reading ================= */
-const RC_STEM = {
-  purpose: 'The primary purpose of the passage is to…', detail: 'According to the passage, which of the following is true of X?',
-  inference: 'It can be inferred from the passage that…', function: 'The author mentions X primarily in order to…',
-  attitude: "The author's attitude toward X is best described as…", vocab: 'In the context in which it appears, "X" most nearly means…',
-  select: 'Select the sentence in the passage that…', weaken: 'Which of the following, if true, most seriously weakens the argument?',
-  strengthen: 'Which of the following, if true, most strengthens the argument?', assumption: 'The argument depends on which of the following assumptions?',
-  paradox: 'Which of the following, if true, most helps to resolve the apparent discrepancy?', boldface: 'The two portions in boldface play which of the following roles?',
-  evaluate: 'Which of the following would be most useful to know in evaluating the argument?'
-};
-const ARG_TASKS = ['weaken', 'strengthen', 'assumption', 'paradox', 'boldface', 'evaluate'];
+// Bài giảng từng trang: #rclearn là lộ trình 13 dạng, #rclearn/<id> là một bài (lý thuyết, mẹo, bẫy, 3 bước, câu làm thử).
 const FLAWS = [
   ['Nhân quả vội', 'Xảy ra trước hoặc đi cùng không có nghĩa là gây ra. Tìm yếu tố thứ ba hoặc chiều nhân quả ngược.'],
   ['Giải thích khác', 'Cùng một dữ kiện có thể do nguyên nhân khác. Phương án đưa ra nguyên nhân khác thường làm yếu lập luận.'],
@@ -58,34 +50,144 @@ function rcSampleHtml(task) {
   const shown = q.kind === 'sentence' ? sentPlain(p.sentences[q.answer]) : ans.map((a) => (q.kind === 'mc' ? LETTERS[q.options.indexOf(a)] : q.options.indexOf(a) + 1) + '. ' + a).join('; ');
   return h + '<details class="sample-ans"><summary>Xem đáp án và giải thích</summary><div class="small"><b>Đáp án:</b> ' + esc(shown) + '</div><div class="explain small">' + esc(q.explanation || '') + '</div></details></div>';
 }
-function taskCard(t) {
-  const T = TASKS[t];
-  return '<article class="card learn-card" id="rt-' + t + '"><h3 class="learn-h">' + esc(T.label) + '</h3>' +
-    '<p class="small muted">Câu hỏi thường gặp: <i lang="en">' + esc(RC_STEM[t]) + '</i></p>' +
-    calloutList('tip', 'Ba bước', T.steps, true) + calloutList('trap', 'Bẫy hay gặp', T.traps) + rcSampleHtml(t) +
-    '<div class="learn-actions"><button class="btn" data-act="rcp-drill-go" data-id="' + t + '">Luyện dạng này ›</button></div></article>';
+
+/* ---- Bài giảng ---- */
+const RL = { page: null };
+/** Markdown tối giản cho nội dung bài: **đậm**, *tiếng Anh nghiêng*. */
+const mdl = (s) => esc(s).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\*([^*]+)\*/g, '<i lang="en">$1</i>');
+const isDang = (l) => /^\d+$/.test(l.n);
+const lessonName = (l) => (isDang(l) ? 'Dạng ' + l.n + ' · ' : '') + l.title;
+const rlHref = (l) => '#rclearn/' + encodeURIComponent(l.id);
+const rlList = (kind, title, items, ordered) =>
+  callout(kind, title, '<' + (ordered ? 'ol' : 'ul') + ' class="tips-list">' + items.map((x) => '<li>' + mdl(x) + '</li>').join('') + '</' + (ordered ? 'ol' : 'ul') + '>');
+function rlTable(t) {
+  return (t.title ? '<h3 class="rl-h3">' + esc(t.title) + '</h3>' : '') + '<div class="table-wrap"><table class="mock-table rl-table"><thead><tr>' +
+    t.cols.map((c) => '<th>' + esc(c) + '</th>').join('') + '</tr></thead><tbody>' +
+    t.rows.map((r) => '<tr>' + r.map((c) => '<td>' + mdl(c) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
 }
+
+/** Mục lục bên trái: 4 nhóm, mỗi bài một dòng có số. */
+function rlNav(cur) {
+  return '<details class="rl-nav" data-rlnav><summary>Mục lục Reading</summary><a class="rl-nav-home' + (cur ? '' : ' on') + '" href="#rclearn">Lộ trình</a>' +
+    RC_GROUPS.map((g) => '<div class="rl-nav-g"><div class="rl-nav-t">' + esc(g.title) + '</div><ol>' +
+      RC_LESSONS.filter((l) => l.group === g.id).map((l) => '<li><a href="' + rlHref(l) + '"' + (cur === l.id ? ' class="on" aria-current="page"' : '') + '><span class="rl-n">' + esc(l.n) + '</span><span>' + esc(l.title) + '</span></a></li>').join('') +
+      '</ol></div>').join('') + '</details>';
+}
+
+function rlHome() {
+  let h = '<div class="page-head"><h1>Reading</h1><p>13 dạng câu, mỗi dạng một bài: dạng này kiểm tra gì, mẹo, bẫy, quy trình 3 bước, rồi một câu làm thử có giải thích từng phương án. Luyện đề thật ở <a href="#reading" data-nav="reading">Luyện tập › Reading</a>.</p></div>' +
+    '<ol class="rl-chain"><li><b>Nền tảng</b><span>4 kiểu đáp án sai dùng cho mọi dạng</span></li><li><b>Học từng dạng</b><span>Đọc lý thuyết, làm thử ngay cuối bài</span></li><li><b>Luyện và ôn</b><span>Luyện đúng dạng, liếc trang Ôn nhanh trước giờ thi</span></li></ol>';
+  RC_GROUPS.forEach((g) => {
+    h += '<section class="rl-group"><header class="rl-group-head"><span class="rl-group-n">' + esc(g.n) + '</span><div><h2 class="t-h2">' + esc(g.title) + '</h2><p class="muted">' + mdl(g.intro) + '</p></div></header><ol class="rl-list">' +
+      RC_LESSONS.filter((l) => l.group === g.id).map((l) => '<li><a class="rl-item" href="' + rlHref(l) + '"><span class="rl-n">' + esc(l.n) + '</span><span class="rl-item-b"><span class="rl-item-t">' +
+        esc(lessonName(l)) + '</span><span class="rl-item-s">' + mdl(l.summary) + '</span></span></a></li>').join('') + '</ol></section>';
+  });
+  return '<div class="rl-home">' + h + '</div>';
+}
+
+/** Câu làm thử: bấm một phương án (hoặc một câu trong đoạn) để chấm và mở giải thích. */
+function rlExample(ex) {
+  const sent = ex.kind === 'sentence';
+  let k = 0;
+  const passage = ex.passage.map((para) => '<p>' + para.map((s) => {
+    const i = k++;
+    const html = mdl(s).replace(/<i lang="en">/g, '<i>');
+    return sent ? '<span class="rl-sent" data-act="rcl-pick" data-i="' + i + '" role="button" tabindex="0"><sup>' + (i + 1) + '</sup> ' + html + '</span>' : html;
+  }).join(' ') + '</p>').join('');
+  const opts = sent ? '' : '<div class="rl-opts">' + ex.options.map((o, i) => '<button class="rl-opt" data-act="rcl-pick" data-i="' + i + '"><b>' + LETTERS[i] + '</b><span>' + esc(o) + '</span></button>').join('') + '</div>';
+  const why = '<ol class="rl-why-list" type="' + (sent ? '1' : 'A') + '">' + ex.why.map(([w, t], i) => '<li' + (i === ex.answer ? ' class="ans"' : '') + '><span class="rl-tag ' + (w === 'ok' ? 'good' : 'bad') + '">' + esc(WRONG[w] || w) + '</span> ' + mdl(t) + '</li>').join('') + '</ol>';
+  return '<section class="card rl-ex" data-ans="' + ex.answer + '" data-sent="' + (sent ? 1 : 0) + '"><div class="rl-ex-head">✍️ Làm thử</div>' +
+    '<div class="rc-text">' + passage + '</div><p class="rc-stem">' + esc(ex.stem) + '</p>' + opts +
+    '<div class="rl-ex-tools"><button class="btn quiet" data-act="rcl-pick" data-i="-1">Xem đáp án</button><button class="btn quiet" data-act="rcl-reset" hidden>Làm lại</button></div>' +
+    '<div class="rl-verdict" hidden></div><div class="rl-why" hidden><div class="rl-why-t">Giải thích từng ' + (sent ? 'câu' : 'phương án') + '</div>' + why +
+    (ex.note ? callout('note', '', '<div class="small">' + mdl(ex.note) + '</div>') : '') + '</div></section>';
+}
+
+function rlCheat() {
+  return '<div class="table-wrap"><table class="mock-table rl-table"><thead><tr><th>#</th><th>Dạng</th><th>Cách làm</th><th>Bẫy</th></tr></thead><tbody>' +
+    RC_CHEAT.map((r) => '<tr><td class="num">' + esc(r[0]) + '</td><td><b>' + esc(r[1]) + '</b></td><td>' + mdl(r[2]) + '</td><td>' + mdl(r[3]) + '</td></tr>').join('') + '</tbody></table></div>' +
+    rlList('note', '4 kiểu đáp án sai (mọi dạng)', ['**Quá hẹp · Quá mạnh · Sai quan hệ · Ngoài bài.** Thấy *always, all, any, prove* thì nghi ngờ ngay.']) +
+    rlList('tip', 'Trước khi bấm', ['Trỏ được câu căn cứ; đừng chọn theo cảm giác *nhạt, vừa phải*.', 'Nghĩa từ: che từ đi và tự điền trước.', 'Thái độ: thái độ **với ai**?', 'Lập luận: đọc câu hỏi trước, gọi tên khoảng hở trước khi đọc phương án.']) +
+    rlList('tip', 'Nhịp làm bài', ['Khoảng 1 phút 30 giây mỗi câu. Đoạn khó: đánh dấu, quay lại sau.', 'Câu ô vuông: xét từng phương án độc lập. Không bỏ trống câu nào.']);
+}
+
+function rlLesson(l) {
+  const i = RC_LESSONS.indexOf(l), prev = RC_LESSONS[i - 1], next = RC_LESSONS[i + 1];
+  const g = RC_GROUPS.find((x) => x.id === l.group);
+  let h = '<nav class="rl-crumbs"><a href="#rclearn">Reading</a> › ' + esc(g.title) + '</nav><h1 class="rl-title"><span class="rl-n big">' + esc(l.n) + '</span>' + esc(lessonName(l)) + '</h1>' +
+    '<p class="rl-sum">' + mdl(l.summary) + '</p>';
+  if (l.cheat) h += rlCheat();
+  else {
+    if (l.stems) h += '<div class="rl-stems"><div class="rl-label">Đề thường hỏi</div><ul>' + l.stems.map((s) => '<li>' + mdl(s) + '</li>').join('') + '</ul></div>';
+    h += '<h2 class="rl-h2">Dạng này kiểm tra gì</h2>' + l.idea.map((p) => '<p class="rl-p">' + mdl(p) + '</p>').join('');
+    if (l.tips || l.tipsMore || l.signals || l.flaws) {
+      h += '<h2 class="rl-h2">Mẹo</h2>';
+      if (l.tips) h += rlTable(l.tips);
+      if (l.signals) h += rlTable({ title: 'Từ tín hiệu: bản đồ của bài', cols: ['Tín hiệu', 'Cho biết'], rows: RC_SIGNALS.map(([a, b]) => ['*' + a + '*', b]) });
+      if (l.flaws) h += '<h3 class="rl-h3">Lỗi lập luận hay gặp</h3><dl class="tips-dl">' + FLAWS.map(([a, b]) => '<dt>' + esc(a) + '</dt><dd>' + esc(b) + '</dd>').join('') + '</dl>';
+      if (l.tipsMore) h += rlList('tip', 'Mẹo nhanh', l.tipsMore);
+    }
+    h += rlList('trap', 'Bẫy hay gặp', l.traps) + rlList('note', l.stepsTitle || 'Quy trình 3 bước', l.steps, true);
+    if (l.ex) h += rlExample(l.ex);
+    if (l.task) {
+      h += '<details class="rl-real"><summary>Thêm một câu thật từ ngân hàng đề</summary>' + rcSampleHtml(l.task) + '</details>' +
+        '<div class="learn-actions"><button class="btn primary" data-act="rcp-drill-go" data-id="' + l.task + '">Luyện dạng này ›</button></div>';
+    }
+  }
+  h += '<nav class="rl-pager">' + (prev ? '<a class="rl-prev" href="' + rlHref(prev) + '"><small>← Bài trước</small><span>' + esc(lessonName(prev)) + '</span></a>' : '<span></span>') +
+    (next ? '<a class="rl-next" href="' + rlHref(next) + '"><small>Bài sau →</small><span>' + esc(lessonName(next)) + '</span></a>' : '<span></span>') + '</nav>';
+  return '<article class="rl-page">' + h + '</article>';
+}
+
+function rlReveal(box, i) {
+  if (box.classList.contains('done')) return;
+  const a = +box.dataset.ans, sent = box.dataset.sent === '1';
+  box.classList.add('done');
+  box.querySelectorAll('[data-act="rcl-pick"][data-i]').forEach((el) => {
+    const k = +el.dataset.i;
+    if (k < 0) { el.hidden = true; return; }
+    el.classList.toggle('right', k === a);
+    el.classList.toggle('wrong', k === i && k !== a);
+  });
+  const v = box.querySelector('.rl-verdict');
+  const ansLabel = sent ? 'câu ' + (a + 1) : LETTERS[a];
+  v.className = 'rl-verdict ' + (i < 0 ? '' : i === a ? 'good' : 'bad');
+  v.textContent = i < 0 ? 'Đáp án: ' + ansLabel + '.' : i === a ? 'Đúng. Đáp án: ' + ansLabel + '.' : 'Chưa đúng. Đáp án: ' + ansLabel + '. Đọc lý do loại từng phương án bên dưới.';
+  v.hidden = false;
+  box.querySelector('.rl-why').hidden = false;
+  box.querySelector('[data-act="rcl-reset"]').hidden = false;
+}
+actions['rcl-pick'] = (t) => { const box = t.closest('.rl-ex'); if (box) rlReveal(box, +t.dataset.i); };
+actions['rcl-reset'] = (t) => {
+  const box = t.closest('.rl-ex');
+  if (!box) return;
+  box.classList.remove('done');
+  box.querySelectorAll('[data-act="rcl-pick"]').forEach((el) => { el.classList.remove('right', 'wrong'); el.hidden = false; });
+  box.querySelector('.rl-verdict').hidden = true;
+  box.querySelector('.rl-why').hidden = true;
+  t.hidden = true;
+};
 
 views.rclearn = {
   title: 'Reading',
   wide: () => true,
-  render() {
-    let m = '<section class="card tips-card toc-sec" id="r-format"><h2 class="section">Định dạng Reading Comprehension</h2><ul class="tips-list">' +
-      ['Khoảng một nửa số câu của mỗi section Verbal.', 'Phần lớn đoạn văn chỉ một đoạn (khoảng 100–200 từ); chỉ 1–2 đoạn dài nhiều đoạn (khoảng 300–450 từ); đoạn lập luận ngắn khoảng 50–100 từ, một câu hỏi.',
-        'Ba dạng câu: chọn 1 trong 5 (ô tròn); chọn mọi đáp án đúng trong 3 (ô vuông, đúng 1, 2 hoặc cả 3, không có điểm từng phần); chọn một câu trong đoạn văn.',
-        'Đoạn dài: câu chọn câu thường chỉ giới hạn trong 1–2 đoạn được đánh dấu.'].map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></section>';
-    m += '<section class="card tips-card toc-sec" id="r-read"><h2 class="section">Cách đọc đoạn văn</h2>' + calloutList('tip', 'Khi đọc lần đầu', READ_GUIDE.all) +
-      '<ul class="tips-list">' + Object.keys(LENGTHS).map((k) => '<li>' + esc(READ_GUIDE[k]) + '</li>').join('') + '</ul>' +
-      calloutList('tip', 'Trả lời', ['Chỉ dựa vào đoạn văn, không dùng kiến thức ngoài.', 'Chọn 1 đáp án: đọc hết 5 phương án rồi mới chọn.', 'Chọn nhiều đáp án: xét từng phương án độc lập.']) + '</section>';
-    m += '<section class="toc-sec" id="r-passage"><h2 class="t-h2">Câu hỏi về đoạn văn</h2>' + TASK_ORDER.filter((t) => !ARG_TASKS.includes(t)).map(taskCard).join('') + '</section>';
-    m += '<section class="toc-sec" id="r-arg"><h2 class="t-h2">Câu hỏi về lập luận</h2>' + ARG_TASKS.map(taskCard).join('') +
-      '<article class="card learn-card"><h3 class="learn-h">Lỗi lập luận hay gặp</h3><dl class="tips-dl">' + FLAWS.map(([a, b]) => '<dt>' + esc(a) + '</dt><dd>' + esc(b) + '</dd>').join('') + '</dl></article></section>';
-    m += '<section class="card tips-card toc-sec" id="r-time"><h2 class="section">Thời gian</h2>' +
-      calloutList('tip', 'Nhịp làm bài', ['Khoảng 1 phút 30 giây mỗi câu; đoạn dài dành thêm khoảng 1 phút để đọc.', 'Đoạn lạ hoặc khó: đánh dấu, làm câu khác trước, quay lại sau.', 'Không bỏ trống: sai không bị trừ điểm.']) + '</section>';
-    return '<div class="page-head"><h1>Reading</h1><p>Kiến thức và câu mẫu cho từng dạng câu Reading. Luyện tập ở <a href="#reading" data-nav="reading">Luyện tập › Reading</a>.</p></div>' +
-      tocLayout([['r-format', 'Định dạng'], ['r-read', 'Cách đọc'], ['r-passage', 'Câu hỏi về đoạn văn'], ['r-arg', 'Câu hỏi về lập luận'], ['r-time', 'Thời gian']], m, 'Reading');
+  enter(sub) {
+    RL.page = sub && sub[0] && lessonById(sub[0]) ? sub[0] : null;
+    if (sub && sub[0] && !RL.page && App.view === 'rclearn') syncHash(true); // id lạ: về lộ trình, sửa luôn thanh địa chỉ
   },
-  after() { bindToc(); }
+  path() { return RL.page ? [RL.page] : []; },
+  render() {
+    const l = RL.page && lessonById(RL.page);
+    return '<div class="rl-layout">' + rlNav(l ? l.id : null) + '<div class="rl-main">' + (l ? rlLesson(l) : rlHome()) + '</div></div>';
+  },
+  after() {
+    const nav = document.querySelector('[data-rlnav]');
+    if (nav && window.matchMedia('(min-width: 900px)').matches) nav.open = true;
+    // Câu chọn trong đoạn: Enter hoặc Space trên một câu cũng chấm như bấm chuột
+    document.querySelectorAll('.rl-sent').forEach((el) => el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); actions['rcl-pick'](el); }
+    }));
+  }
 };
 
 /* ================= Quant ================= */
